@@ -6,7 +6,7 @@ import sys
 
 from utils.exe.config import load_exe_config
 from utils.version import get_version_info
-from utils.yaml.data.core import make_axis_sys_addr, make_alarm_sys_addr
+from utils.yaml.data.core import make_axis_sys_addr, make_alarm_sys_addr, make_system_addr
 from utils.yaml.data.costants import AXIS_GROUPS_ORDER, ALARM_GROUPS_ORDER, SYSTEM_TYPE, SYSTEM_TYPE_REV
 from utils.yaml.download import *
 # from utils.yaml.data.params import *
@@ -112,8 +112,8 @@ def main():
                     logging.info("TYPE non valido.")
                     continue
 
-            if sys_type not in ("AXIS", "ALARM"):
-                logging.info(f"TYPE '{sys_type}' non ancora supportato qui (solo AXIS/ALARM).")
+            if sys_type not in ("AXIS", "ALARM", "FEEDBACK"):
+                logging.info(f"TYPE '{sys_type}' non ancora supportato qui (solo AXIS/ALARM/FEEDBACK).")
                 continue
 
             # --- Prima di chiedere l'indice, mostra mappa indice -> nome ---
@@ -142,6 +142,71 @@ def main():
                     logging.info(f"... (definiti {n_to_show} assi su {MAX_ASSE + 1})")
 
                 idx_prompt_max = MAX_ASSE
+
+            # ==================== FEEDBACK ====================
+            elif sys_type == "FEEDBACK":
+                axis_nodes = data_config.Axis_Param
+                n_to_show = min(len(axis_nodes), MAX_ASSE + 1)
+
+                if n_to_show == 0:
+                    logging.info("Nessun asse disponibile.")
+                    continue
+
+                logging.info("\nMappa AXIS (indice -> nome):")
+
+                entries = []
+                for i in range(n_to_show):
+                    try:
+                        name = get_axis_name(i)
+                    except Exception:
+                        name = f"axis[{i}]"
+
+                    entries.append(f"[{i:02d}] {name}")
+
+                print_in_columns(entries, cols=6)
+
+                try:
+                    index = int(
+                        input(
+                            f"\nInserisci INDEX ASSE "
+                            f"(0..{n_to_show - 1}): "
+                        ).strip()
+                    )
+                except ValueError:
+                    logging.info("INDEX non valido.")
+                    continue
+
+                if not 0 <= index < n_to_show:
+                    logging.info("INDEX fuori range.")
+                    continue
+
+                # Recupero feedback principale dell'asse selezionato
+                try:
+                    feedback_index = data_config.Axis_Param[index].intval[
+                        ASSE_INT_FEEDBACK
+                    ]
+
+                    if feedback_index == -1:
+                        logging.info("L'asse non ha un feedback configurato.")
+                        continue
+
+                    number = make_system_addr("FEEDBACK", "ERR", feedback_index)
+
+                except Exception as e:
+                    logging.info(f"Errore SYSTEM FEEDBACK: {e}")
+                    continue
+
+                human = f"AXIS[{index}].FEEDBACK[{feedback_index}].ERR"
+
+                logging.info(f"\nSYSTEM -> {human} => numero: {number}")
+
+                run_io_search(
+                    iotype=IO_DI,
+                    Ind=number,
+                    verbose=True
+                )
+
+                continue
             else:  # ALARM
                 alarm_rows = data_config.Alarm_Param
                 logging.info("\nAlcuni ALARM definiti (indice → nome):")

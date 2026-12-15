@@ -18,7 +18,7 @@ from typing import Any, List, Dict, Sequence, Optional, Tuple
 from utils.exe.config import load_exe_config
 from utils.exports.tia_constants_map import *
 from utils.version import get_pgsx_version
-from utils.yaml.data.core import make_axis_sys_addr
+from utils.yaml.data.core import make_axis_sys_addr, make_system_addr
 from utils.yaml.data.costants import BASE_AXIS, AXIS_GROUP_STEP, ALARM_GROUP_STEP, AXIS_GROUPS_ORDER, SYSTEM_TYPE, \
     ALARM_GROUPS_ORDER
 from utils.yaml.load import load_yaml
@@ -2101,6 +2101,11 @@ def get_sys_addr(group: str, ind_target: int) -> Optional[int]:
         }
         step = AXIS_GROUP_STEP
 
+    elif sys_type == "FEEDBACK":
+        try:
+            return make_system_addr("FEEDBACK", field, idx)
+        except (ValueError, KeyError, TypeError):
+            return None
     else:
         return None
 
@@ -2996,9 +3001,18 @@ def custom_function():
         normalstop = [0, 2, 3, 4, 6, 7, 28, 29, 32, 33, 83]
         safetyStop = [110, 111, 115, 116, 118, 120, 121, 124, 128, 129, 130, 131, 132, 133, 134, 135, 136, 149, 150,
                       151, 152, 153, 154, 155, 156, 157, 158, 159, 184, 186, 187]
-        if get_pgsx_version()[1] >= 25:
+        major, minor, patch, build, revision = get_pgsx_version()
+#         // 0.25.50.60.3 - DD20260729 - 6850
+# // Allineamento a modifiche 0.28.0.20133 (no modifiche config.yaml)
+# //  MAX_ALARMS: 223 -> 255
+# //  MAX_WARNING: 111 -> 127
+        if minor > 25:
             safetyStop = [126, 127, 131, 133, 134, 136, 137, 140, 141, 142, 144, 145, 146, 147, 148, 149, 150, 151,
                           152, 165, 166, 167, 168, 169, 170, 171, 172, 174, 175]
+            if patch >= 6 and build >= 3:
+                safetyStop = [142, 143, 147, 148, 150, 152, 153, 156, 160, 161, 162, 163, 164, 165, 166, 167, 168, 181, 182,
+                              183, 184, 185, 186, 187, 188, 189, 190, 191, 216, 218, 219]
+                safetyStop.extend([240,241,242,243,244,245,246,247,248,249,250,251])
             # TODO: riconoscere i nomi degli allarmi in base alla versione PGSX
             # if get_pgsx_version()[3] == 5 # TODO: vedere norme progetto ma se sono offline che foi? meglio falg nel config
 
@@ -3802,10 +3816,17 @@ def custom_function():
                 logging.warning(f"⚠️ DI [{i}] {get_io_name(iotype=IO_DI, Ind=i)} ha il timeout impostato a {io.intval[IO_INT_TIMEOUT]}")
         logging.info("🔍 Fine controllo ritardi IO...")
 
+    def fb_err_sys_check() -> None:
+        logging.info("🔍 Inizio controllo FB.ERR...")
+        for i in range(0, MAX_FEEDBACK):
+            index = get_sys_addr(group="FEEDBACK.ERR", ind_target=i)
+            run_io_search(iotype=IO_DI, Ind=index, verbose=True)
+        logging.info("🔍 Fine controllo FB.ERR...")
+
     def cstmnf() -> None:
         major, minor, patch, build, revision = get_pgsx_version()
-        if minor != 29:
-            return
+        # if minor != 29:
+        #     return
         logging.info("🔍 Inizio controllo cstmnf...")
         for i in range(0, MAX_ASSE):
             axis = data_config.Axis_Param[i]
@@ -3975,6 +3996,15 @@ def custom_function():
                         f"⚠️ {get_axis_fullname(i)} non ha input configurato per INPUT{y - ASSE_INT_INPUT + 1}")
             check_axis_bypass(axisIndFilter=i)
 
+        for _AI in range(0, MAX_AI):
+            if get_io_name(iotype=IO_AI, Ind=_AI) and get_io_name(iotype=IO_AI, Ind=_AI) != "Free":
+                logging.info(f"🔍 AI [{_AI}]: {get_io_name(iotype=IO_AI, Ind=_AI)}")
+                run_io_search(iotype=IO_AI, Ind=_AI, verbose=True)
+                if not run_io_search(iotype=IO_AI, Ind=_AI):
+                    logging.warning(f"⚠️ AI [{_AI}] {get_io_name(iotype=IO_AI, Ind=_AI)} non è usato da nessun asse")
+        # TODO: print dei FB.ERR
+        logging.info("🔍 Fine controllo cstmnf...")
+
     foo = [
         check_axis_flag, check_duplicate_do_ao_usage, check_duplicate_di_ai_usage, check_duplicate_obj_usage, clean_di_axis_check, duplicate_io_address,
        check_axis_um, check_duplicate_funaxis, check_lat_sup, check_oil_temp, check_release, check_safety, check_rotation,
@@ -3984,7 +4014,7 @@ def custom_function():
        check_all_sys_alarms, check_params_um, motor_checks, check_ri_bug, check_io_calc, check_axis_bypass, check_axis_slaves, check_default_axis_speed,
        check_shock_absorber, check_hdmc, check_bend_prebend_roll, check_axis_feedback_coerence, check_output_scale_values, check_slow2_speed, check_lights, check_ao_dint_default_value,
        check_do_default_value, check_io_delay,
-           cstmnf
+           cstmnf, fb_err_sys_check
            ]
 
     for func in foo:

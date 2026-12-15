@@ -626,8 +626,8 @@ Config_Map = {
         "BOOL_IND_FREE_153": {"display": "BOOL_IND_FREE_153", "origin": "??"},
         "BOOL_IND_FREE_154": {"display": "BOOL_IND_FREE_154", "origin": "??"},
         "BOOL_IND_FREE_155": {"display": "BOOL_IND_FREE_155", "origin": "??"},
-        "BOOL_IND_FREE_156": {"display": "BOOL_IND_FREE_156", "origin": "??"},
-        "BOOL_IND_FREE_157": {"display": "BOOL_IND_FREE_157", "origin": "??"},
+        "BOOL_IND_SYNCSTOPIN": {"display": "SYNC STOP IN DI", "origin": "Params\t→\tConfiguration\t→\tMain\t→\tSYNC IO","type": [IO_DI]},  # 6849
+        "BOOL_IND_SYNCSTOPOUT": {"display": "SYNC STOP OUT DO", "origin": "??"},  # 6849
         "BOOL_IND_FREE_158": {"display": "BOOL_IND_FREE_158", "origin": "??"},
         "BOOL_IND_FREE_159": {"display": "BOOL_IND_FREE_159", "origin": "??"},
     },
@@ -773,21 +773,39 @@ Config_Map = {
         "BOOL_IND_FREE_138": {"display": "SYNC UNLOAD OUT DO", "origin": "Params\t→\tConfiguration\t→\tMain\t→\tSYNC IO", "type": [IO_DO]},
         "BOOL_IND_FREE_139": {"display": "BOOL_IND_FREE_139", "origin": "??"},
         "BOOL_IND_FREE_140": {"display": "SYNC START OUT DO", "origin": "Params\t→\tConfiguration\t→\tMain\t→\tSYNC IO", "type": [IO_DO]},
-        "BOOL_IND_FREE_141": {"display": "BOOL_IND_FREE_141", "origin": "??"},
-        "BOOL_IND_FREE_142": {"display": "BOOL_IND_FREE_142", "origin": "??"},
-        "BOOL_IND_FREE_143": {"display": "BOOL_IND_FREE_143", "origin": "??"}
+        "BOOL_IND_SYNCRELOADENAB": {"display": "BOOL_IND_SYNCRELOADENAB", "origin": "??"},
+        "BOOL_IND_SYNCRELOADALT": {"display": "BOOL_IND_SYNCRELOADALT",  "origin": "??"},
+        "BOOL_IND_SYNCLOADPARAM": {"display": "BOOL_IND_SYNCLOADPARAM", "origin": "??"},
+        "BOOL_IND_SYNCCONFIG1": {"display": "BOOL_IND_SYNCCONFIG1", "origin": "??"},
+        "BOOL_IND_SYNCCONFIG1ALT": {"display": "BOOL_IND_SYNCCONFIG1ALT", "origin": "??"},
+        "BOOL_IND_APPLYRESET": {"display": "BOOL_IND_APPLYRESET", "origin": "??"},
+        "BOOL_IND_DISTMEM": {"display": "BOOL_IND_DISTMEM", "origin": "??"},
+        "BOOL_IND_DISTADJ": {"display": "BOOL_IND_DISTADJ", "origin": "??"},
+        "BOOL_IND_PARTAUTO": {"display": "BOOL_IND_PARTAUTO", "origin": "??"},
+        "BOOL_IND_PARTAUTORUNNING": {"display": "BOOL_IND_PARTAUTORUNNING", "origin": "??"},
+        "BOOL_IND_EJCDISABLED": {"display": "BOOL_IND_EJCDISABLED", "origin": "??"},
+        "BOOL_IND_FREE_152": {"display": "BOOL_IND_FREE_152", "origin": "??"},
+        "BOOL_IND_FREE_153": {"display": "BOOL_IND_FREE_153", "origin": "??"},
+        "BOOL_IND_FREE_154": {"display": "BOOL_IND_FREE_154", "origin": "??"},
+        "BOOL_IND_FREE_155": {"display": "BOOL_IND_FREE_155", "origin": "??"},
+        "BOOL_IND_SYNCSTOPIN": {"display": "SYNC STOP IN DI", "origin": "??"},
+        "BOOL_IND_SYNCSTOPOUT": {"display": "SYNC STOP OUT DO", "origin": "Params\t→\tConfiguration\t→\tMain\t→\tSYNC IO", "type": [IO_DO]},  # 6849
+        "BOOL_IND_FREE_158": {"display": "BOOL_IND_FREE_158", "origin": "??"},
+        "BOOL_IND_FREE_159": {"display": "BOOL_IND_FREE_159", "origin": "??"},
     }
 }
 
+
 def ConstantsCheckIntegrity():
     # TODO: ATTENZIONE - Const_StatusAxis non è aggiornato!
-    if len(Config_Map["InInd"]) > MAX_STATOBOOL:
-        logging.critical(f"TODO: ATTENZIONE - Const_StatusAxis non è aggiornato! - {len(Config_Map['InInd'])} > {ID_Const_StatusBool}")
-    if len(Config_Map["OutInd"]) > MAX_STATOBOOL:
-        logging.critical(f"TODO: ATTENZIONE - Const_StatusAxis non è aggiornato! - {len(Config_Map['OutInd'])} > {ID_Const_StatusBool}")
+    if len(Config_Map["InInd"]) < MAX_STATOBOOL:
+        logging.critical(f"TODO: ATTENZIONE - Const_StatusAxis non è aggiornato! - {len(Config_Map['InInd'])} < {ID_Const_StatusBool}")
+    if len(Config_Map["OutInd"]) < MAX_STATOBOOL:
+        logging.critical(f"TODO: ATTENZIONE - Const_StatusAxis non è aggiornato! - {len(Config_Map['OutInd'])} < {ID_Const_StatusBool}")
 
     if len(Config_Map["InInd"]) != len(Config_Map["OutInd"]):
         logging.critical(f"TODO: ATTENZIONE - Const_StatusAxis non è allineato! - {len(Config_Map['InInd'])} != {len(Config_Map['OutInd'])}")
+
 
 def Config_Map_indexes():
     new_entries = {}

@@ -10,11 +10,11 @@ from typing import List
 from utils.exports.tia_constants import __version__ as pgs_version
 
 
-__version__ = "1.0.4.0"
+__version__ = "2.0.0.0"
 __author__ = "ITKewai"
 __company__ = ""
 __product__ = "PGS-X-FindIndex"
-__copyright__ = f"Autore: {__author__} © 2025 {__company__}"
+__copyright__ = f"Autore: {__author__} © 2026 {__company__}"
 
 
 def get_version_info() -> str:

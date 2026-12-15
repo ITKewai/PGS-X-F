@@ -1,6 +1,14 @@
-from utils.exports.tia_constants import MAX_MAINT, MAX_ALARM, MAX_TOOLSET, MAX_MOTORE, MAX_ASSE
-from utils.yaml.data.costants import *
-from typing import Any, Dict, List, Optional, Tuple
+"""Calcolo e decodifica degli indirizzi SYSTEM PGSX."""
+from __future__ import annotations
+
+from typing import Any, List, Optional, Tuple
+
+from utils.yaml.data.costants import (
+    SYSTEM_BLOCK_STEP, SYSTEM_TYPE, SYSTEM_TYPE_REV, SYSTEM_STEP,
+    SYSTEM_FIELDS, SYSTEM_FIELD_NAMES, MAX_OBJECT_INDEX, FIELD_OBJECT_LIMIT,
+    AXIS_GROUP_BASE, ALARM_GROUP_BASE, BASE_AXIS, BASE_ALARM,
+    AXIS_GROUP_STEP, ALARM_GROUP_STEP, AXIS_GROUPS_ORDER, ALARM_GROUPS_ORDER,
+)
 
 
 def key_for_value(d, value):
@@ -10,111 +18,133 @@ def key_for_value(d, value):
     raise KeyError(f"Value {value!r} not found")
 
 
-# ---- Funzioni AXIS ----
+def _type_name(sys_type: str | int) -> str:
+    if isinstance(sys_type, str):
+        kind = sys_type.strip().upper()
+    elif type(sys_type) is int:
+        kind = SYSTEM_TYPE_REV.get(sys_type, "")
+    else:
+        raise TypeError("sys_type deve essere il nome o il codice numerico del tipo")
+    if kind not in SYSTEM_TYPE:
+        raise ValueError(f"Tipo di sistema sconosciuto: {sys_type}")
+    if kind not in SYSTEM_STEP:
+        raise ValueError(f"Tipo {kind} non supportato dalla codifica SYSTEM verificata")
+    return kind
+
+
+def make_system_addr(sys_type: str | int, field: str | int, obj_index: int) -> int:
+    """Codifica systyp * 2048 + elemind * step + objind con validazione.
+
+    Non usare il passo 256 per AXIS/FEEDBACK/INPUT/OUTPUT/MOTOR/PID: in
+    questo progetto usano 64. TOOLSET/ALARM/MAINT/BOOLSYSTEM usano 256.
+    """
+    kind = _type_name(sys_type)
+    step = SYSTEM_STEP[kind]
+    if isinstance(field, str):
+        field_name = field.strip().upper()
+        field_index = SYSTEM_FIELDS.get(kind, {}).get(field_name)
+        if field_index is None:
+            raise KeyError(f"Campo SYSTEM sconosciuto: {kind}.{field}")
+    elif type(field) is int:
+        field_index = field
+        field_name = SYSTEM_FIELD_NAMES.get(kind, {}).get(field_index)
+    else:
+        raise TypeError("field deve essere il nome o il codice numerico del campo")
+    if type(obj_index) is not int:
+        raise TypeError("obj_index deve essere un intero")
+    if not 0 <= field_index < SYSTEM_BLOCK_STEP // step:
+        raise ValueError(f"elemind fuori range per {kind}: {field_index}")
+    if not 0 <= obj_index < step:
+        raise ValueError(f"objind fuori fascia 0..{step - 1}: {obj_index}")
+    maximum = MAX_OBJECT_INDEX.get(kind)
+    if maximum is not None and obj_index > maximum:
+        raise ValueError(f"objind fuori range per {kind} (0..{maximum}): {obj_index}")
+    if field_name is not None:
+        field_maximum = FIELD_OBJECT_LIMIT.get((kind, field_name))
+        if field_maximum is not None and obj_index > field_maximum:
+            raise ValueError(f"objind fuori range per {kind}.{field_name} (0..{field_maximum})")
+    return SYSTEM_TYPE[kind] * SYSTEM_BLOCK_STEP + field_index * step + obj_index
+
+
+def split_system_addr(addr: int) -> Optional[Tuple[int, int, int]]:
+    """Scompone un indirizzo in (systyp, elemind, objind) senza inventare nomi."""
+    if type(addr) is not int or addr < SYSTEM_BLOCK_STEP:
+        return None
+    systyp, within_block = divmod(addr, SYSTEM_BLOCK_STEP)
+    kind = SYSTEM_TYPE_REV.get(systyp)
+    step = SYSTEM_STEP.get(kind)
+    if step is None:
+        return None
+    elemind, objind = divmod(within_block, step)
+    return systyp, elemind, objind
+
+
+def parse_system_addr(addr: int) -> Optional[Tuple[str, str, int]]:
+    """Restituisce (tipo, campo, objind) soltanto per indirizzi riconosciuti."""
+    raw = split_system_addr(addr)
+    if raw is None:
+        return None
+    systyp, elemind, objind = raw
+    kind = SYSTEM_TYPE_REV[systyp]
+    field_name = SYSTEM_FIELD_NAMES.get(kind, {}).get(elemind)
+    if field_name is None or objind > MAX_OBJECT_INDEX.get(kind, SYSTEM_STEP[kind] - 1):
+        return None
+    if objind > FIELD_OBJECT_LIMIT.get((kind, field_name), SYSTEM_STEP[kind] - 1):
+        return None
+    return kind, field_name, objind
+
+
 def make_axis_sys_addr(group: str, axis_index: int) -> int:
-    g = group.strip().upper()
-    if g not in AXIS_GROUP_BASE:
-        raise KeyError(f"Gruppo AXIS sconosciuto: {group}")
-    if not (0 <= axis_index <= MAX_ASSE):
-        raise ValueError(f"axis_index fuori range (0..{MAX_ASSE}): {axis_index}")
-    return AXIS_GROUP_BASE[g] + axis_index
+    return make_system_addr("AXIS", group, axis_index)
 
 
 def parse_axis_sys_addr(addr: int) -> Optional[Tuple[str, int]]:
-    if addr < BASE_AXIS or addr >= BASE_AXIS + AXIS_GROUP_STEP * len(AXIS_GROUPS_ORDER):
-        return None
-    group_idx = (addr - BASE_AXIS) // AXIS_GROUP_STEP
-    if not (0 <= group_idx < len(AXIS_GROUPS_ORDER)):
-        return None
-    base = BASE_AXIS + group_idx * AXIS_GROUP_STEP
-    axis_index = addr - base
-    if not (0 <= axis_index <= MAX_ASSE):
-        return None
-    return AXIS_GROUPS_ORDER[group_idx], axis_index
+    parsed = parse_system_addr(addr)
+    return (parsed[1], parsed[2]) if parsed and parsed[0] == "AXIS" else None
 
 
 def make_alarm_sys_addr(group: str, alarm_index: int) -> int:
-    g = group.strip().upper()
-    if g not in ALARM_GROUP_BASE:
-        raise KeyError(f"Gruppo ALARM sconosciuto: {group}")
-    if not (0 <= alarm_index <= MAX_ALARM):  # 0..191
-        raise ValueError(f"alarm_index fuori range (0..{MAX_ALARM}): {alarm_index}")
-    return ALARM_GROUP_BASE[g] + alarm_index
+    return make_system_addr("ALARM", group, alarm_index)
 
 
 def parse_alarm_sys_addr(addr: int) -> Optional[Tuple[str, int]]:
-    if addr < BASE_ALARM or addr >= BASE_ALARM + ALARM_GROUP_STEP * len(ALARM_GROUPS_ORDER):
-        return None
-    group_idx = (addr - BASE_ALARM) // ALARM_GROUP_STEP
-    if not (0 <= group_idx < len(ALARM_GROUPS_ORDER)):
-        return None
-    base = BASE_ALARM + group_idx * ALARM_GROUP_STEP
-    alarm_index = addr - base
-    if not (0 <= alarm_index <= MAX_ALARM):
-        return None
-    return ALARM_GROUPS_ORDER[group_idx], alarm_index
+    parsed = parse_system_addr(addr)
+    return (parsed[1], parsed[2]) if parsed and parsed[0] == "ALARM" else None
 
 
-# ---- Decoder generale (AXIS / ALARM; altri tipi in futuro) ----
 def decode_system_addr(addr: int) -> Optional[str]:
-    """
-    Prova a decodificare un indirizzo di sistema in forma umana.
-    Ritorna stringa tipo 'AXIS.MOVING[3]' oppure 'ALARM.ACK[12]' oppure None.
-    """
-    ax = parse_axis_sys_addr(addr)
-    if ax:
-        g, i = ax
-        return f"AXIS.{g}[{i}]"
-    al = parse_alarm_sys_addr(addr)
-    if al:
-        g, i = al
-        return f"ALARM.{g}[{i}]"
-    return None
+    parsed = parse_system_addr(addr)
+    if parsed is None:
+        return None
+    kind, field_name, objind = parsed
+    return f"{kind}.{field_name}[{objind}]"
 
 
 def validate_system_index(sys_type: str, index: int) -> None:
-    """Lancia ValueError se l'indice non rientra nei limiti dichiarati per il tipo."""
-    t = sys_type.strip().upper()
-    if t in {"AXIS", "INPUT", "OUTPUT", "FEEDBACK", "AXISREAL"}:
-        if not (0 <= index <= MAX_ASSE):
-            raise ValueError(f"{t} index fuori range (0..{MAX_ASSE}): {index}")
-    elif t == "MOTOR":
-        if not (1 <= index <= MAX_MOTORE):
-            raise ValueError(f"MOTOR index fuori range ({1}..{MAX_MOTORE}): {index}")
-    elif t == "TOOLSET":
-        if not (0 <= index <= MAX_TOOLSET):
-            raise ValueError(f"TOOLSET index fuori range (0..{MAX_TOOLSET}): {index}")
-    elif t == "ALARM":
-        if not (0 <= index <= MAX_ALARM):
-            raise ValueError(f"ALARM index fuori range (0..{MAX_ALARM}): {index}")
-    elif t == "MAINT":
-        if not (0 <= index <= MAX_MAINT):
-            raise ValueError(f"MAINT index fuori range (0..{MAX_MAINT}): {index}")
-    else:
-        raise ValueError(f"Tipo di sistema sconosciuto: {sys_type}")
+    kind = sys_type.strip().upper()
+    if type(index) is not int:
+        raise TypeError("index deve essere un intero")
+    max_index = MAX_OBJECT_INDEX.get(kind)
+    if kind == "AXISREAL":  # compatibilita' della vecchia API sysref
+        max_index = MAX_OBJECT_INDEX["AXIS"]
+    if max_index is None:
+        raise ValueError(f"Tipo di sistema sconosciuto o senza limite noto: {sys_type}")
+    if not 0 <= index <= max_index:
+        raise ValueError(f"{kind} index fuori range (0..{max_index}): {index}")
 
 
 def sysref(sys_type: str, field: str, index: int) -> str:
-    """
-    Ritorna una stringa tipo 'AXIS.MOVING[3]' o 'ALARM.ACK[12]'.
-    Per gli altri tipi valida il range e usa lo stesso formato 'TIPO.CAMPO[idx]'.
-    """
-    t = sys_type.strip().upper()
-    f = field.strip().upper()
-    validate_system_index(t, index)
-
-    if t == "AXIS":
-        if f not in AXIS_GROUP_BASE:
-            raise KeyError(f"Campo AXIS sconosciuto: {field}")
-        return f"AXIS.{f}[{index}]"
-
-    if t == "ALARM":
-        if f not in ALARM_GROUP_BASE:
-            raise KeyError(f"Campo ALARM sconosciuto: {field}")
-        return f"ALARM.{f}[{index}]"
-
-    # altri tipi (INPUT/OUTPUT/FEEDBACK/MOTOR/TOOLSET/MAINT/AXISREAL)
-    return f"{t}.{f}[{index}]"
+    """Rappresentazione leggibile. Per i tipi SYSTEM noti valida campo e indice."""
+    kind = sys_type.strip().upper()
+    field = field.strip().upper()
+    validate_system_index(kind, index)
+    fields = SYSTEM_FIELDS.get(kind)
+    if fields and field not in fields:
+        raise KeyError(f"Campo SYSTEM sconosciuto: {kind}.{field}")
+    limit = FIELD_OBJECT_LIMIT.get((kind, field))
+    if limit is not None and index > limit:
+        raise ValueError(f"{kind}.{field} index fuori range (0..{limit})")
+    return f"{kind}.{field}[{index}]"
 
 
 def find_section(root: Any, keys: List[str]) -> Optional[List[list]]:

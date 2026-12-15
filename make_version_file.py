@@ -9,6 +9,9 @@ pgs_ver_tuple = tuple(map(int, pgs_version.split(".")))
 while len(ver_tuple) < 4:  # PyInstaller vuole sempre 4 campi
     ver_tuple += (0,)
 
+while len(pgs_ver_tuple) < 4:  # PyInstaller vuole sempre 4 campi
+    pgs_ver_tuple += (0,)
+
 content = f"""VSVersionInfo(
   ffi=FixedFileInfo(
     filevers={ver_tuple},
